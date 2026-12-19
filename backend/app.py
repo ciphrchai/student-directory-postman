@@ -7,22 +7,23 @@ Every response has the same shape:
 
 import logging
 import os
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 from db import close_db, get_db, init_db
 
-# Turn on the deliberate classroom bugs with:  DEMO_BUGS=1  (see DEBUG_EXERCISES.md)
-DEMO_BUGS = os.environ.get("DEMO_BUGS") == "1"
-
 app = Flask(__name__)
 
 # Only the React dev server is allowed to call this API from a browser.
-CORS(app, origins=["http://localhost:5173"])
+CORS(app, origins=["http://localhost:5173", "http://localhost:5174"])
 
 # Close the database connection after every request.
 app.teardown_appcontext(close_db)
+
+# Initialize the database even when app.py is imported by a server or test runner.
+init_db()
 
 # Hide Flask's default request log; we print our own, shorter one below.
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
@@ -90,7 +91,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = request.args.get("branch")
     db = get_db()
     if branch:
         rows = db.execute(
@@ -121,11 +122,15 @@ def create_student():
         return fail(error, 400)
 
     db = get_db()
-    cursor = db.execute(
-        "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-        (student["name"], student["usn"], student["branch"], student["semester"]),
-    )
-    db.commit()
+    try:
+        cursor = db.execute(
+            "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
+            (student["name"], student["usn"], student["branch"], student["semester"]),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return fail("USN already exists", 409)
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -141,8 +146,6 @@ def update_student(student_id):
 
     # Start from the saved student and overwrite only the fields that were sent.
     fields = ["name", "usn", "branch", "semester"]
-    if DEMO_BUGS:
-        fields = ["name", "usn", "branch"]  # DEMO BUG 1: semester is never copied
     merged = row_to_dict(row)
     for field in fields:
         if field in data:
@@ -154,11 +157,15 @@ def update_student(student_id):
         return fail(error, 400)
 
     db = get_db()
-    db.execute(
-        "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
-        (student["name"], student["usn"], student["branch"], student["semester"], student_id),
-    )
-    db.commit()
+    try:
+        db.execute(
+            "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
+            (student["name"], student["usn"], student["branch"], student["semester"], student_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return fail("USN already exists", 409)
     return ok(row_to_dict(find_student(student_id)))
 
 
@@ -167,7 +174,7 @@ def delete_student(student_id):
     db = get_db()
     cursor = db.execute("DELETE FROM students WHERE id = ?", (student_id,))
     db.commit()
-    if cursor.rowcount == 0 and not DEMO_BUGS:  # DEMO BUG 3: skips the 404 check
+    if cursor.rowcount == 0:
         return fail("Student not found", 404)
     return ok({"deleted": student_id})
 
@@ -187,6 +194,4 @@ if __name__ == "__main__":
     init_db()
     port = int(os.environ.get("PORT", 5000))
     print(f"Student Directory API running on http://localhost:{port}")
-    if DEMO_BUGS:
-        print("DEMO_BUGS is ON - deliberate bugs are active!")
     app.run(port=port)

@@ -200,10 +200,9 @@ student-directory/
 
 ---
 
-## Practice bugs
+## Debugging checks
 
-See **DEBUG_EXERCISES.md**. Start the backend and/or frontend with `DEMO_BUGS=1` to switch on
-three deliberate bugs, then track them down with browser DevTools and Postman.
+See **DEBUG_EXERCISES.md** for the corrected behaviors and focused verification steps.
 
 ---
 

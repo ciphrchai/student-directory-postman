@@ -39,7 +39,7 @@ function App() {
     } else {
       await createStudent(student);
     }
-    loadStudents();
+    await loadStudents();
   }
 
   async function handleDelete(student) {

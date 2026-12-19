@@ -9,8 +9,8 @@ async function request(path, options = {}) {
   let response;
   try {
     response = await fetch(BASE_URL + path, {
-      headers: { "Content-Type": "application/json" },
       ...options,
+      headers: { "Content-Type": "application/json", ...options.headers },
     });
   } catch {
     // fetch() only throws when no response arrived at all
